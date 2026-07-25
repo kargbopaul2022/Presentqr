@@ -1,0 +1,435 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PresentQR — QR Attendance</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html5-qrcode/2.3.8/html5-qrcode.min.js"></script>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Fraunces:ital,wght@0,500;0,600;0,700;1,500&family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500;600&display=swap');
+
+  :root{
+    --ink:#1B2A4A;
+    --parchment:#F7F4EC;
+    --parchment-dim:#EFE9DE;
+    --evergreen:#2F5233;
+    --amber:#D98F2B;
+    --rust:#B8483F;
+    --line:#D8D0BE;
+    --card:#FFFDF8;
+  }
+  *{box-sizing:border-box;}
+  body{
+    margin:0;
+    font-family:'Inter',sans-serif;
+    background:var(--parchment);
+    color:var(--ink);
+    min-height:100vh;
+  }
+  .app{ max-width:520px; margin:0 auto; padding:20px 18px 60px; }
+
+  .brand{ display:flex; align-items:baseline; justify-content:space-between; margin-bottom:18px; }
+  .brand h1{
+    font-family:'Fraunces',serif; font-weight:700; font-style:italic;
+    font-size:28px; margin:0; letter-spacing:-0.02em; color:var(--ink);
+  }
+  .brand .sub{ font-family:'IBM Plex Mono',monospace; font-size:11px; color:var(--evergreen); letter-spacing:0.06em; text-transform:uppercase; }
+
+  .tabs{ display:flex; gap:6px; margin-bottom:18px; border-bottom:2px solid var(--line); }
+  .tab{
+    flex:1; text-align:center; padding:10px 4px; cursor:pointer;
+    font-family:'IBM Plex Mono',monospace; font-size:12px; letter-spacing:0.05em; text-transform:uppercase;
+    color:#8a8270; border-bottom:2px solid transparent; margin-bottom:-2px;
+    transition:color .15s, border-color .15s;
+  }
+  .tab.active{ color:var(--ink); border-color:var(--amber); font-weight:600; }
+
+  .panel{ display:none; }
+  .panel.active{ display:block; animation:fade .2s ease; }
+  @keyframes fade{ from{opacity:0; transform:translateY(4px);} to{opacity:1; transform:translateY(0);} }
+
+  .card{
+    background:var(--card); border:1px solid var(--line); border-radius:10px;
+    padding:16px; margin-bottom:14px;
+  }
+  label{ display:block; font-size:12px; font-weight:600; margin-bottom:5px; color:var(--ink); }
+  input[type=text]{
+    width:100%; padding:10px 12px; border:1.5px solid var(--line); border-radius:7px;
+    font-family:'Inter',sans-serif; font-size:14px; background:#fff; margin-bottom:12px;
+  }
+  input[type=text]:focus{ outline:none; border-color:var(--amber); }
+
+  button{
+    font-family:'Inter',sans-serif; font-weight:600; font-size:14px;
+    border:none; border-radius:7px; padding:11px 16px; cursor:pointer;
+    transition:transform .1s, opacity .15s;
+  }
+  button:active{ transform:scale(0.98); }
+  .btn-primary{ background:var(--ink); color:var(--parchment); width:100%; }
+  .btn-primary:hover{ opacity:0.92; }
+  .btn-ghost{ background:transparent; color:var(--ink); border:1.5px solid var(--line); }
+  .btn-danger{ background:transparent; color:var(--rust); border:1.5px solid var(--rust); }
+  .btn-small{ padding:6px 10px; font-size:12px; }
+
+  .student-row{
+    display:flex; align-items:center; justify-content:space-between;
+    padding:10px 0; border-bottom:1px solid var(--line);
+  }
+  .student-row:last-child{ border-bottom:none; }
+  .student-name{ font-weight:600; font-size:14px; }
+  .student-id{ font-family:'IBM Plex Mono',monospace; font-size:11px; color:#8a8270; }
+  .row-actions{ display:flex; gap:6px; }
+
+  .badge{
+    background:var(--card); border:1.5px dashed var(--evergreen); border-radius:10px;
+    padding:18px; text-align:center; margin-bottom:12px;
+  }
+  .badge .qr-box{ display:flex; justify-content:center; margin:10px 0; }
+  .badge .name{ font-family:'Fraunces',serif; font-weight:600; font-size:18px; }
+  .badge .id{ font-family:'IBM Plex Mono',monospace; font-size:12px; color:var(--evergreen); }
+
+  .empty{ text-align:center; padding:30px 10px; color:#a39c88; font-size:13px; }
+
+  #qr-reader{ border-radius:10px; overflow:hidden; border:1.5px solid var(--line); }
+  .scan-status{
+    text-align:center; padding:14px; border-radius:8px; margin-top:12px;
+    font-family:'IBM Plex Mono',monospace; font-size:13px;
+  }
+  .scan-status.present{ background:#EAF3EA; color:var(--evergreen); border:1px solid var(--evergreen); }
+  .scan-status.unknown{ background:#F7E9E7; color:var(--rust); border:1px solid var(--rust); }
+  .scan-status.idle{ background:var(--card); color:#8a8270; border:1px solid var(--line); }
+
+  .feed-item{
+    display:flex; justify-content:space-between; align-items:center;
+    padding:9px 0; border-bottom:1px solid var(--line); font-size:13px;
+  }
+  .feed-item:last-child{ border-bottom:none; }
+  .feed-time{ font-family:'IBM Plex Mono',monospace; font-size:11px; color:#8a8270; }
+
+  .stamp{ font-family:'Fraunces',serif; font-weight:700; font-style:italic; }
+
+  table{ width:100%; border-collapse:collapse; font-size:13px; }
+  th{ text-align:left; font-family:'IBM Plex Mono',monospace; font-size:10px; text-transform:uppercase;
+      letter-spacing:0.05em; color:#8a8270; border-bottom:2px solid var(--line); padding:6px 4px; }
+  td{ padding:8px 4px; border-bottom:1px solid var(--line); }
+
+  .toolbar{ display:flex; gap:8px; margin-bottom:12px; }
+  .toolbar button{ flex:1; }
+
+  .session-box{ display:flex; gap:8px; align-items:center; margin-bottom:10px; }
+  .session-box input{ margin-bottom:0; }
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="brand">
+    <h1>PresentQR</h1>
+    <div class="sub">QR Attendance</div>
+  </div>
+
+  <div class="tabs">
+    <div class="tab active" data-tab="register">Register</div>
+    <div class="tab" data-tab="scan">Scan</div>
+    <div class="tab" data-tab="ledger">Ledger</div>
+  </div>
+
+  <!-- REGISTER -->
+  <div class="panel active" id="panel-register">
+    <div class="card">
+      <label for="in-name">Student name</label>
+      <input type="text" id="in-name" placeholder="e.g. Aminata Kamara">
+      <label for="in-id">Student ID</label>
+      <input type="text" id="in-id" placeholder="e.g. UNIMAK/2024/0113">
+      <button class="btn-primary" id="btn-add">Add student &amp; generate QR</button>
+    </div>
+
+    <div class="card" id="students-card">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+        <strong style="font-size:13px;">Enrolled students</strong>
+        <span class="student-id" id="student-count">0</span>
+      </div>
+      <div id="students-list"><div class="empty">No students added yet.</div></div>
+    </div>
+
+    <div class="card" id="badge-card" style="display:none;">
+      <div class="badge">
+        <div class="id" id="badge-id"></div>
+        <div class="name" id="badge-name"></div>
+        <div class="qr-box" id="badge-qr"></div>
+        <div class="toolbar">
+          <button class="btn-ghost btn-small" id="btn-close-badge">Close</button>
+          <button class="btn-primary btn-small" id="btn-print-badge">Print this ID</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- SCAN -->
+  <div class="panel" id="panel-scan">
+    <div class="card">
+      <div class="session-box">
+        <div style="flex:1;">
+          <label for="in-session" style="margin-bottom:5px;">Session label</label>
+          <input type="text" id="in-session" placeholder="e.g. CS201 - 16 Jul 2026">
+        </div>
+      </div>
+      <div id="qr-reader"></div>
+      <div style="display:flex;gap:8px;margin-top:10px;">
+        <button class="btn-primary" id="btn-start-scan">Start camera</button>
+        <button class="btn-danger" id="btn-stop-scan" style="display:none;">Stop</button>
+      </div>
+      <div class="scan-status idle" id="scan-status">Camera is off. Start scanning to record attendance.</div>
+    </div>
+
+    <div class="card">
+      <strong style="font-size:13px;">Recent scans this session</strong>
+      <div id="feed" style="margin-top:8px;"><div class="empty">No scans yet.</div></div>
+    </div>
+  </div>
+
+  <!-- LEDGER -->
+  <div class="panel" id="panel-ledger">
+    <div class="card">
+      <div class="toolbar">
+        <button class="btn-ghost" id="btn-export">Export CSV</button>
+        <button class="btn-danger" id="btn-clear">Clear all records</button>
+      </div>
+      <div id="ledger-table"><div class="empty">No attendance recorded yet.</div></div>
+    </div>
+  </div>
+</div>
+
+<script>
+let students = [];
+let records = [];
+let scanner = null;
+let scanLocked = false;
+
+async function loadState(){
+  try{
+    const s = localStorage.getItem('rollcall_students');
+    students = s ? JSON.parse(s) : [];
+  }catch(e){ students = []; }
+  try{
+    const r = localStorage.getItem('rollcall_records');
+    records = r ? JSON.parse(r) : [];
+  }catch(e){ records = []; }
+  renderStudents();
+  renderFeed();
+  renderLedger();
+}
+
+async function saveStudents(){
+  localStorage.setItem('rollcall_students', JSON.stringify(students));
+}
+async function saveRecords(){
+  localStorage.setItem('rollcall_records', JSON.stringify(records));
+}
+
+// Tabs
+document.querySelectorAll('.tab').forEach(t=>{
+  t.addEventListener('click', ()=>{
+    document.querySelectorAll('.tab').forEach(x=>x.classList.remove('active'));
+    document.querySelectorAll('.panel').forEach(x=>x.classList.remove('active'));
+    t.classList.add('active');
+    document.getElementById('panel-'+t.dataset.tab).classList.add('active');
+    if(t.dataset.tab !== 'scan' && scanner){ stopScan(); }
+  });
+});
+
+// Register student
+document.getElementById('btn-add').addEventListener('click', async ()=>{
+  const name = document.getElementById('in-name').value.trim();
+  const id = document.getElementById('in-id').value.trim();
+  if(!name || !id){ alert('Enter both a name and a student ID.'); return; }
+  if(students.some(s=>s.id === id)){ alert('A student with this ID is already registered.'); return; }
+  students.push({name, id});
+  await saveStudents();
+  document.getElementById('in-name').value = '';
+  document.getElementById('in-id').value = '';
+  renderStudents();
+  showBadge(students[students.length-1]);
+});
+
+function renderStudents(){
+  const list = document.getElementById('students-list');
+  document.getElementById('student-count').textContent = students.length;
+  if(students.length === 0){ list.innerHTML = '<div class="empty">No students added yet.</div>'; return; }
+  list.innerHTML = '';
+  students.forEach(s=>{
+    const row = document.createElement('div');
+    row.className = 'student-row';
+    row.innerHTML = `
+      <div>
+        <div class="student-name">${escapeHtml(s.name)}</div>
+        <div class="student-id">${escapeHtml(s.id)}</div>
+      </div>
+      <div class="row-actions">
+        <button class="btn-ghost btn-small" onclick="showBadgeById('${escapeAttr(s.id)}')">View QR</button>
+        <button class="btn-danger btn-small" onclick="removeStudent('${escapeAttr(s.id)}')">Remove</button>
+      </div>`;
+    list.appendChild(row);
+  });
+}
+
+window.showBadgeById = function(id){
+  const s = students.find(x=>x.id === id);
+  if(s) showBadge(s);
+}
+window.removeStudent = async function(id){
+  if(!confirm('Remove this student from the register?')) return;
+  students = students.filter(s=>s.id !== id);
+  await saveStudents();
+  renderStudents();
+}
+
+function showBadge(student){
+  document.getElementById('badge-card').style.display = 'block';
+  document.getElementById('badge-name').textContent = student.name;
+  document.getElementById('badge-id').textContent = student.id;
+  const qrBox = document.getElementById('badge-qr');
+  qrBox.innerHTML = '';
+  new QRCode(qrBox, {
+    text: JSON.stringify({id: student.id, name: student.name}),
+    width: 180, height: 180,
+    colorDark: '#1B2A4A', colorLight: '#FFFDF8'
+  });
+  document.getElementById('badge-card').scrollIntoView({behavior:'smooth', block:'center'});
+}
+document.getElementById('btn-close-badge').addEventListener('click', ()=>{
+  document.getElementById('badge-card').style.display = 'none';
+});
+document.getElementById('btn-print-badge').addEventListener('click', ()=>{
+  window.print();
+});
+
+// Scanning
+document.getElementById('btn-start-scan').addEventListener('click', startScan);
+document.getElementById('btn-stop-scan').addEventListener('click', stopScan);
+
+function startScan(){
+  const statusEl = document.getElementById('scan-status');
+  scanner = new Html5Qrcode('qr-reader');
+  scanner.start(
+    { facingMode: 'environment' },
+    { fps: 10, qrbox: 220 },
+    onScanSuccess,
+    ()=>{}
+  ).then(()=>{
+    document.getElementById('btn-start-scan').style.display = 'none';
+    document.getElementById('btn-stop-scan').style.display = 'block';
+    statusEl.className = 'scan-status idle';
+    statusEl.textContent = 'Camera ready — point at a student ID.';
+  }).catch(err=>{
+    statusEl.className = 'scan-status unknown';
+    statusEl.textContent = 'Could not access the camera. Check permissions and try again.';
+  });
+}
+
+function stopScan(){
+  if(scanner){
+    scanner.stop().then(()=>{ scanner.clear(); scanner = null; }).catch(()=>{ scanner = null; });
+  }
+  document.getElementById('btn-start-scan').style.display = 'block';
+  document.getElementById('btn-stop-scan').style.display = 'none';
+  const statusEl = document.getElementById('scan-status');
+  statusEl.className = 'scan-status idle';
+  statusEl.textContent = 'Camera is off. Start scanning to record attendance.';
+}
+
+async function onScanSuccess(decodedText){
+  if(scanLocked) return;
+  scanLocked = true;
+  setTimeout(()=>{ scanLocked = false; }, 1800);
+
+  const statusEl = document.getElementById('scan-status');
+  const session = document.getElementById('in-session').value.trim() || 'Unlabeled session';
+  let payload;
+  try{ payload = JSON.parse(decodedText); }catch(e){ payload = {id: decodedText, name: decodedText}; }
+
+  const known = students.find(s=>s.id === payload.id);
+  const now = new Date();
+
+  if(!known){
+    statusEl.className = 'scan-status unknown';
+    statusEl.innerHTML = `<span class="stamp">Not recognized</span><br>ID "${escapeHtml(payload.id)}" is not in the register.`;
+    return;
+  }
+
+  const already = records.find(r=>r.studentId === known.id && r.session === session);
+  if(already){
+    statusEl.className = 'scan-status unknown';
+    statusEl.innerHTML = `<span class="stamp">Already marked</span><br>${escapeHtml(known.name)} was already recorded for this session.`;
+    return;
+  }
+
+  records.push({
+    studentId: known.id,
+    name: known.name,
+    session,
+    timestamp: now.toISOString()
+  });
+  await saveRecords();
+  statusEl.className = 'scan-status present';
+  statusEl.innerHTML = `<span class="stamp">Present ✓</span><br>${escapeHtml(known.name)} — ${now.toLocaleTimeString()}`;
+  renderFeed();
+  renderLedger();
+}
+
+function renderFeed(){
+  const feed = document.getElementById('feed');
+  const recent = [...records].reverse().slice(0, 8);
+  if(recent.length === 0){ feed.innerHTML = '<div class="empty">No scans yet.</div>'; return; }
+  feed.innerHTML = '';
+  recent.forEach(r=>{
+    const item = document.createElement('div');
+    item.className = 'feed-item';
+    item.innerHTML = `<span>${escapeHtml(r.name)}</span><span class="feed-time">${new Date(r.timestamp).toLocaleTimeString()}</span>`;
+    feed.appendChild(item);
+  });
+}
+
+// Ledger
+function renderLedger(){
+  const container = document.getElementById('ledger-table');
+  if(records.length === 0){ container.innerHTML = '<div class="empty">No attendance recorded yet.</div>'; return; }
+  let html = '<table><thead><tr><th>Name</th><th>ID</th><th>Session</th><th>Time</th></tr></thead><tbody>';
+  [...records].reverse().forEach(r=>{
+    html += `<tr><td>${escapeHtml(r.name)}</td><td>${escapeHtml(r.studentId)}</td><td>${escapeHtml(r.session)}</td><td>${new Date(r.timestamp).toLocaleString()}</td></tr>`;
+  });
+  html += '</tbody></table>';
+  container.innerHTML = html;
+}
+
+document.getElementById('btn-export').addEventListener('click', ()=>{
+  if(records.length === 0){ alert('No records to export yet.'); return; }
+  let csv = 'Name,Student ID,Session,Timestamp\n';
+  records.forEach(r=>{
+    csv += `"${r.name}","${r.studentId}","${r.session}","${r.timestamp}"\n`;
+  });
+  const blob = new Blob([csv], {type:'text/csv'});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = 'attendance_records.csv';
+  a.click();
+  URL.revokeObjectURL(url);
+});
+
+document.getElementById('btn-clear').addEventListener('click', async ()=>{
+  if(!confirm('This will permanently delete all attendance records. Continue?')) return;
+  records = [];
+  await saveRecords();
+  renderFeed();
+  renderLedger();
+});
+
+function escapeHtml(str){
+  return String(str).replace(/[&<>"']/g, m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+}
+function escapeAttr(str){ return String(str).replace(/'/g, "\\'"); }
+
+loadState();
+</script>
+</body>
+</html>
